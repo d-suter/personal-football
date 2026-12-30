@@ -67,6 +67,7 @@ enum API {
 
             func side(_ competitor: Competitor) -> Match.Side {
                 .init(
+                    teamID: competitor.team.id,
                     name: competitor.team.shortDisplayName ?? competitor.team.displayName,
                     score: event.status.hasScore ? competitor.score : nil)
             }
@@ -99,6 +100,7 @@ enum API {
                 minute: event.clock?.displayValue ?? "",
                 player: event.participants?.first?.athlete?.displayName ?? event.type.text,
                 team: event.team?.displayName ?? "",
+                teamID: event.team?.id,
                 kind: kind)
         }
 
@@ -151,7 +153,7 @@ enum API {
                     entry.stats.first { $0.name == name }?.displayValue ?? "–"
                 }
                 return TableRow(
-                    id: entry.team.id, rank: stat("rank"),
+                    id: entry.team.id, rank: stat("rank"), teamID: entry.team.id,
                     team: entry.team.shortDisplayName ?? entry.team.displayName,
                     played: stat("gamesPlayed"), difference: stat("pointDifferential"),
                     points: stat("points"))
@@ -247,7 +249,10 @@ private struct Summary: Decodable {
     }
     struct Kind: Decodable { let text: String }
     struct Clock: Decodable { let displayValue: String? }
-    struct EventTeam: Decodable { let displayName: String? }
+    struct EventTeam: Decodable {
+        let id: String?
+        let displayName: String?
+    }
     struct Participant: Decodable { let athlete: Athlete? }
     struct Athlete: Decodable { let displayName: String? }
     struct Boxscore: Decodable { let teams: [TeamStats]? }

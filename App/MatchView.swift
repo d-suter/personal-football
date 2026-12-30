@@ -59,8 +59,8 @@ struct MatchView: View {
     private var header: some View {
         VStack(spacing: 12) {
             StatusLabel(match: match, status: status).font(.subheadline)
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(match.home.name).frame(maxWidth: .infinity, alignment: .trailing)
+            HStack(spacing: 12) {
+                team(match.home)
                 if status.hasScore {
                     Text("\(details?.homeScore ?? match.home.score ?? "0") – \(details?.awayScore ?? match.away.score ?? "0")")
                         .font(.largeTitle.weight(.semibold))
@@ -70,12 +70,20 @@ struct MatchView: View {
                 } else {
                     Text("vs").foregroundStyle(.secondary)
                 }
-                Text(match.away.name).frame(maxWidth: .infinity, alignment: .leading)
+                team(match.away)
             }
             .font(.headline)
         }
         .padding(.vertical, 24)
         .accessibilityElement(children: .combine)
+    }
+
+    private func team(_ side: Match.Side) -> some View {
+        VStack(spacing: 10) {
+            Crest(teamID: side.teamID, size: 64)
+            Text(side.name).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -109,6 +117,7 @@ private struct EventRow: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .frame(minWidth: 52, alignment: .leading)
+            if let teamID = event.teamID { Crest(teamID: teamID) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.player)
                 Text(event.team).font(.footnote).foregroundStyle(.secondary)

@@ -14,8 +14,8 @@ struct TablesView: View {
                     Section {
                         ForEach(group.rows) { row in
                             TableLine(
-                                rank: row.rank, team: row.team, played: row.played,
-                                difference: row.difference, points: row.points)
+                                rank: row.rank, teamID: row.teamID, team: row.team,
+                                played: row.played, difference: row.difference, points: row.points)
                         }
                     } header: {
                         VStack(alignment: .leading, spacing: 8) {
@@ -69,11 +69,14 @@ struct TablesView: View {
 }
 
 private struct TableLine: View {
-    let rank, team, played, difference, points: String
+    let rank: String
+    var teamID: String?
+    let team, played, difference, points: String
 
     var body: some View {
         HStack(spacing: 8) {
             Text(rank).foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
+            if let teamID { Crest(teamID: teamID) }
             Text(team).lineLimit(1)
             Spacer()
             Text(played).foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)

@@ -125,7 +125,8 @@ struct MatchRow: View {
     }
 
     private func side(_ side: Match.Side) -> some View {
-        HStack {
+        HStack(spacing: 10) {
+            Crest(teamID: side.teamID)
             Text(side.name)
             Spacer()
             if let score = side.score {

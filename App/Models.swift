@@ -32,6 +32,7 @@ struct Match: Identifiable, Hashable {
     let broadcasters: [String]
 
     struct Side: Hashable {
+        let teamID: String
         let name: String
         let score: String?
     }
@@ -71,6 +72,7 @@ struct MatchDetails {
         let minute: String
         let player: String
         let team: String
+        let teamID: String?
         let kind: Kind
     }
 
@@ -95,6 +97,7 @@ struct TableGroup: Identifiable {
 struct TableRow: Identifiable {
     let id: String
     let rank: String
+    let teamID: String
     let team: String
     let played: String
     let difference: String
