@@ -38,34 +38,3 @@ jobs:
           name: Football-ipa
           path: Football.ipa
           if-no-files-found: error
-
-  screenshots:
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - name: Screenshots
-        run: |
-          UDID=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot $UDID
-          sed -i '' 's/^            RootView()$/            Group { if UserDefaults.standard.bool(forKey: "probe") { Probe() } else { RootView() } }/' App/FootballApp.swift
-          cat >> App/FootballApp.swift <<'S'
-          struct Probe: View {
-              @State private var m: Match?
-              var body: some View {
-                  NavigationStack { if let m { MatchView(match: m) } else { ProgressView() } }
-                      .task { m = try? await API.matches(on: .now).first?.matches.first }
-              }
-          }
-          S
-          xcodebuild build -quiet -project Football.xcodeproj -scheme Football -configuration Debug -destination "id=$UDID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO
-          xcrun simctl bootstatus $UDID -b
-          xcrun simctl install $UDID sim/Build/Products/Debug-iphonesimulator/Football.app
-          mkdir shots
-          s() { n=$1; w=$2; shift 2; xcrun simctl launch --terminate-running-process $UDID app.personal.football "$@"; sleep $w; xcrun simctl io $UDID screenshot shots/$n.png; }
-          s matches 20; s live 8 -tab live; s tables 8 -tab tables; s detail 10 -probe YES
-          xcrun simctl ui $UDID appearance dark; s dark 8 -tab matches
-      - uses: actions/upload-artifact@v6
-        with:
-          name: shots
-          path: shots

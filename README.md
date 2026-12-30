@@ -18,3 +18,4 @@ team and run it on your phone.
 - Competitions: `League.all` in `App/Models.swift`
 - Data: `App/API.swift`, which reads ESPN's public JSON endpoints. They are undocumented and could
   change. Broadcaster listings are for the US.
+- Crests: `App/Crest.swift`, from ESPN's image library. They remain the clubs' trademarks.
