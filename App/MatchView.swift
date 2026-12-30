@@ -90,7 +90,7 @@ struct MatchView: View {
         Section {
             content()
         } header: {
-            Text(title).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+            Text(title).font(.footnote.weight(.medium)).foregroundStyle(Color(.secondaryLabel))
         }
         .listSectionSeparator(.hidden)
     }

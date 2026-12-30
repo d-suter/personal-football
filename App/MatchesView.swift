@@ -14,6 +14,8 @@ struct MatchesView: View {
                 try await API.matches(on: day)
             }
             .navigationTitle(title)
+            // A large title would sit under the day strip and get blurred by it.
+            .toolbarTitleDisplayMode(.inlineLarge)
             .safeAreaBar(edge: .top) { DayStrip(day: $day) }
         }
     }
@@ -62,7 +64,7 @@ struct MatchList<Key: Hashable>: View {
                 } header: {
                     Text(group.league.name)
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color(.secondaryLabel))
                 }
                 .listSectionSeparator(.hidden)
             }
