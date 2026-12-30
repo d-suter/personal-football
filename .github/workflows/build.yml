@@ -17,7 +17,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build
         run: |
@@ -33,23 +33,22 @@ jobs:
           zip -qry Football.ipa Payload
           ls -lh Football.ipa
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Football-ipa
           path: Football.ipa
           if-no-files-found: error
 
+  screenshots:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
       - name: Screenshots
         run: |
           UDID=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b
-          b() { xcodebuild build -quiet -project Football.xcodeproj -scheme Football -configuration Debug -destination "id=$UDID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO; xcrun simctl install $UDID sim/Build/Products/Debug-iphonesimulator/Football.app; }
-          s() { n=$1; shift; xcrun simctl launch --terminate-running-process $UDID app.personal.football "$@"; sleep 20; xcrun simctl io $UDID screenshot shots/$n.png; }
-          mkdir shots; b
-          s warm; s matches; s live -tab live; s tables -tab tables
-          xcrun simctl ui $UDID appearance dark; s dark
-          xcrun simctl ui $UDID appearance light
-          sed -i '' 's/RootView()$/Probe()/' App/FootballApp.swift
+          xcrun simctl boot $UDID
+          sed -i '' 's/^            RootView()$/            Group { if UserDefaults.standard.bool(forKey: "probe") { Probe() } else { RootView() } }/' App/FootballApp.swift
           cat >> App/FootballApp.swift <<'S'
           struct Probe: View {
               @State private var m: Match?
@@ -59,8 +58,14 @@ jobs:
               }
           }
           S
-          b; s detail
-      - uses: actions/upload-artifact@v4
+          xcodebuild build -quiet -project Football.xcodeproj -scheme Football -configuration Debug -destination "id=$UDID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO
+          xcrun simctl bootstatus $UDID -b
+          xcrun simctl install $UDID sim/Build/Products/Debug-iphonesimulator/Football.app
+          mkdir shots
+          s() { n=$1; w=$2; shift 2; xcrun simctl launch --terminate-running-process $UDID app.personal.football "$@"; sleep $w; xcrun simctl io $UDID screenshot shots/$n.png; }
+          s matches 20; s live 8 -tab live; s tables 8 -tab tables; s detail 10 -probe YES
+          xcrun simctl ui $UDID appearance dark; s dark 8 -tab matches
+      - uses: actions/upload-artifact@v6
         with:
           name: shots
           path: shots

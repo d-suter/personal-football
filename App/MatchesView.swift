@@ -46,7 +46,7 @@ struct LiveView: View {
 /// Loads matches, keeps them fresh while on screen, and lists them by competition.
 struct MatchList<Key: Hashable>: View {
     let key: Key
-    let empty: ContentUnavailableView<Label<Text, Image>, Text, EmptyView>
+    let empty: ContentUnavailableView<Label<Text, Image>, Text?, EmptyView>
     let load: () async throws -> [LeagueMatches]
 
     @State private var groups: [LeagueMatches]?
