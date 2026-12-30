@@ -1,0 +1,280 @@
+import Foundation
+
+/// Reads ESPN's public JSON endpoints. No key, account or custom headers needed.
+enum API {
+    private static let base = "https://site.api.espn.com/apis"
+
+    // MARK: Matches
+
+    static func matches(on day: Date) async throws -> [LeagueMatches] {
+        let interval = Calendar.current.dateInterval(of: .day, for: day)
+            ?? DateInterval(start: day, duration: 86_400)
+        return try await matches(from: interval.start, to: interval.end.addingTimeInterval(-1)) {
+            $0.date >= interval.start && $0.date < interval.end
+        }
+    }
+
+    static func liveMatches() async throws -> [LeagueMatches] {
+        // Look back a few hours so matches that kicked off before midnight are included.
+        try await matches(from: .now.addingTimeInterval(-5 * 3600), to: .now) { $0.status.isLive }
+    }
+
+    private static func matches(
+        from start: Date, to end: Date, where include: @escaping @Sendable (Match) -> Bool
+    ) async throws -> [LeagueMatches] {
+        let days = Set([espnDay(start), espnDay(end)])
+
+        return try await withThrowingTaskGroup(of: (String, [Match]?).self) { group in
+            for league in League.all {
+                for day in days {
+                    group.addTask {
+                        // One failing competition shouldn't hide the others.
+                        (league.id, try? await scoreboard(league, day: day))
+                    }
+                }
+            }
+
+            var found: [String: [Match]] = [:]
+            var anySucceeded = false
+            for try await (id, matches) in group {
+                guard let matches else { continue }
+                anySucceeded = true
+                found[id, default: []] += matches.filter(include)
+            }
+            try Task.checkCancellation()
+            guard anySucceeded else { throw URLError(.cannotLoadFromNetwork) }
+
+            return League.all.compactMap { league in
+                guard let matches = found[league.id], !matches.isEmpty else { return nil }
+                return LeagueMatches(
+                    league: league,
+                    matches: matches.sorted { ($0.date, $0.home.name) < ($1.date, $1.home.name) }
+                )
+            }
+        }
+    }
+
+    private static func scoreboard(_ league: League, day: String) async throws -> [Match] {
+        let response: Scoreboard = try await get(
+            "/site/v2/sports/soccer/\(league.id)/scoreboard?dates=\(day)")
+
+        return (response.events ?? []).compactMap { event in
+            guard let game = event.competitions.first,
+                  let date = kickoff(event.date),
+                  let home = game.competitors.first(where: { $0.homeAway == "home" }),
+                  let away = game.competitors.first(where: { $0.homeAway == "away" })
+            else { return nil }
+
+            func side(_ competitor: Competitor) -> Match.Side {
+                .init(
+                    name: competitor.team.shortDisplayName ?? competitor.team.displayName,
+                    score: event.status.hasScore ? competitor.score : nil)
+            }
+            return Match(
+                id: event.id, league: league, date: date,
+                home: side(home), away: side(away), status: event.status,
+                venue: game.venue?.fullName,
+                broadcasters: (game.broadcasts ?? []).flatMap { $0.names ?? [] })
+        }
+    }
+
+    // MARK: Match details
+
+    static func details(for match: Match) async throws -> MatchDetails {
+        let response: Summary = try await get(
+            "/site/v2/sports/soccer/\(match.league.id)/summary?event=\(match.id)")
+        let game = response.header?.competitions?.first
+        let status = game?.status
+
+        func score(_ side: String) -> String? {
+            guard status?.hasScore == true else { return nil }
+            return game?.competitors.first { $0.homeAway == side }?.score
+        }
+
+        let events = (response.keyEvents ?? []).compactMap { event -> MatchDetails.Event? in
+            // Shoot-out kicks are not goals scored in the match.
+            guard event.shootout != true, let kind = kind(of: event) else { return nil }
+            return .init(
+                id: event.id,
+                minute: event.clock?.displayValue ?? "",
+                player: event.participants?.first?.athlete?.displayName ?? event.type.text,
+                team: event.team?.displayName ?? "",
+                kind: kind)
+        }
+
+        func values(_ side: String) -> [String: String] {
+            let stats = response.boxscore?.teams?.first { $0.homeAway == side }?.statistics ?? []
+            return Dictionary(
+                stats.compactMap { stat in stat.displayValue.map { (stat.name, $0) } },
+                uniquingKeysWith: { first, _ in first })
+        }
+        let home = values("home"), away = values("away")
+        let stats = shownStats.compactMap { key, name -> MatchDetails.Stat? in
+            guard let h = home[key], let a = away[key] else { return nil }
+            let unit = key == "possessionPct" ? "%" : ""
+            return .init(name: name, home: h + unit, away: a + unit)
+        }
+
+        return MatchDetails(
+            status: status, homeScore: score("home"), awayScore: score("away"),
+            events: events, stats: status?.hasScore == true ? stats : [])
+    }
+
+    private static let shownStats = [
+        ("possessionPct", "Possession"),
+        ("totalShots", "Shots"),
+        ("shotsOnTarget", "On target"),
+        ("wonCorners", "Corners"),
+        ("saves", "Saves"),
+        ("foulsCommitted", "Fouls"),
+        ("offsides", "Offsides"),
+    ]
+
+    private static func kind(of event: Summary.KeyEvent) -> MatchDetails.Kind? {
+        let type = event.type.text.lowercased()
+        if event.scoringPlay == true {
+            if type.contains("own goal") { return .ownGoal }
+            return type.contains("penalty") ? .penalty : .goal
+        }
+        if type.contains("red card") { return .red }
+        if type.contains("yellow card") { return .yellow }
+        return nil
+    }
+
+    // MARK: Tables
+
+    static func table(for league: League) async throws -> [TableGroup] {
+        let response: Standings = try await get("/v2/sports/soccer/\(league.id)/standings")
+        return (response.children ?? []).map { group in
+            let rows = (group.standings?.entries ?? []).map { entry in
+                func stat(_ name: String) -> String {
+                    entry.stats.first { $0.name == name }?.displayValue ?? "–"
+                }
+                return TableRow(
+                    id: entry.team.id, rank: stat("rank"),
+                    team: entry.team.shortDisplayName ?? entry.team.displayName,
+                    played: stat("gamesPlayed"), difference: stat("pointDifferential"),
+                    points: stat("points"))
+            }
+            return TableGroup(
+                name: group.name,
+                rows: rows.sorted { (Int($0.rank) ?? .max) < (Int($1.rank) ?? .max) })
+        }
+    }
+
+    // MARK: Helpers
+
+    private static func get<T: Decodable>(_ path: String) async throws -> T {
+        guard let url = URL(string: base + path) else { throw URLError(.badURL) }
+        let request = URLRequest(
+            url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 15)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw URLError(.badServerResponse)
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// ESPN groups matches by US Eastern day, which can differ from the local one.
+    private static func espnDay(_ date: Date) -> String {
+        formatter("yyyyMMdd", zone: "America/New_York").string(from: date)
+    }
+
+    /// Kick-off times look like "2026-12-30T19:30Z", without seconds.
+    private static func kickoff(_ text: String) -> Date? {
+        formatter("yyyy-MM-dd'T'HH:mmX", zone: "UTC").date(from: text)
+    }
+
+    private static func formatter(_ format: String, zone: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: zone)
+        formatter.dateFormat = format
+        return formatter
+    }
+}
+
+// MARK: - Response shapes
+
+private struct Team: Decodable {
+    let id: String
+    let displayName: String
+    let shortDisplayName: String?
+}
+
+private struct Competitor: Decodable {
+    let homeAway: String
+    let score: String?
+    let team: Team
+}
+
+private struct Scoreboard: Decodable {
+    let events: [Event]?
+
+    struct Event: Decodable {
+        let id: String
+        let date: String
+        let status: Status
+        let competitions: [Competition]
+    }
+    struct Competition: Decodable {
+        let competitors: [Competitor]
+        let venue: Venue?
+        let broadcasts: [Broadcast]?
+    }
+    struct Venue: Decodable { let fullName: String? }
+    struct Broadcast: Decodable { let names: [String]? }
+}
+
+private struct Summary: Decodable {
+    let header: Header?
+    let keyEvents: [KeyEvent]?
+    let boxscore: Boxscore?
+
+    struct Header: Decodable { let competitions: [Competition]? }
+    struct Competition: Decodable {
+        let status: Status?
+        let competitors: [Competitor]
+    }
+    struct KeyEvent: Decodable {
+        let id: String
+        let type: Kind
+        let clock: Clock?
+        let scoringPlay: Bool?
+        let shootout: Bool?
+        let team: EventTeam?
+        let participants: [Participant]?
+    }
+    struct Kind: Decodable { let text: String }
+    struct Clock: Decodable { let displayValue: String? }
+    struct EventTeam: Decodable { let displayName: String? }
+    struct Participant: Decodable { let athlete: Athlete? }
+    struct Athlete: Decodable { let displayName: String? }
+    struct Boxscore: Decodable { let teams: [TeamStats]? }
+    struct TeamStats: Decodable {
+        let homeAway: String?
+        let statistics: [Statistic]?
+    }
+    struct Statistic: Decodable {
+        let name: String
+        let displayValue: String?
+    }
+}
+
+private struct Standings: Decodable {
+    let children: [Group]?
+
+    struct Group: Decodable {
+        let name: String
+        let standings: Table?
+    }
+    struct Table: Decodable { let entries: [Entry]? }
+    struct Entry: Decodable {
+        let team: Team
+        let stats: [Stat]
+    }
+    struct Stat: Decodable {
+        let name: String?
+        let displayValue: String?
+    }
+}
