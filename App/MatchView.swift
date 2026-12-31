@@ -91,9 +91,8 @@ struct MatchView: View {
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         Section {
+            SectionHeading(title)
             content()
-        } header: {
-            Text(title).font(.footnote.weight(.medium)).foregroundStyle(Color(.secondaryLabel))
         }
         .listSectionSeparator(.hidden)
     }

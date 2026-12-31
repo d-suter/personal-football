@@ -2,15 +2,19 @@ name: Build IPA
 
 on:
   push:
+    branches: [main]
     paths: ["App/**", "Football.xcodeproj/**", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
+# Builds run one at a time so two can't claim the same version number.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build
+
+env:
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
   build:
@@ -19,11 +23,25 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Pick the next version
+        run: |
+          # The highest released version plus 0.01, starting at 1.01.
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' > tags.txt
+          VERSION=$(python3 - <<'S'
+          import re
+          tags = [re.fullmatch(r"v(\d+)\.(\d\d)", t.strip()) for t in open("tags.txt")]
+          n = max((int(t[1]) * 100 + int(t[2]) for t in tags if t), default=100) + 1
+          print(f"{n // 100}.{n % 100:02d}")
+          S
+          )
+          echo "VERSION=$VERSION" | tee -a "$GITHUB_ENV"
+
       - name: Build
         run: |
           xcodebuild build \
             -project Football.xcodeproj -scheme Football -configuration Release \
             -destination "generic/platform=iOS" -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Package IPA
@@ -39,75 +57,33 @@ jobs:
           path: Football.ipa
           if-no-files-found: error
 
-  swipe:
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - run: |
-          brew install -q xcodegen
-          mkdir -p T/UI shots
-          cat > T/project.yml <<'S'
-          name: T
-          options: {deploymentTarget: {iOS: "26.0"}}
-          settings: {GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0"}
-          targets:
-            Football: {type: application, platform: iOS, sources: [../App], settings: {PRODUCT_BUNDLE_IDENTIFIER: app.personal.football, INFOPLIST_KEY_UILaunchScreen_Generation: YES}}
-            UI: {type: bundle.ui-testing, platform: iOS, sources: [UI], dependencies: [{target: Football}], settings: {PRODUCT_BUNDLE_IDENTIFIER: app.personal.ui}}
-          schemes:
-            UI: {build: {targets: {Football: all, UI: [test]}}, test: {targets: [UI]}}
+      - name: Publish release and Feather source
+        run: |
+          NOTES=$(git log -1 --pretty=%s) python3 - <<'S'
+          import datetime, json, os
+          env = os.environ
+          base = f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/releases/download/v{env['VERSION']}"
+          url, icon = base + "/Football.ipa", base + "/icon-1024.png"
+          date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          size = os.path.getsize("Football.ipa")
+          bundle = "app.personal.football"
+          json.dump({
+              "name": "Football",
+              "identifier": bundle + ".source",
+              "apps": [{
+                  "name": "Football",
+                  "bundleIdentifier": bundle,
+                  "developerName": "Personal",
+                  "iconURL": icon,
+                  "localizedDescription": "Football fixtures, live scores and tables.",
+                  "version": env["VERSION"], "versionDate": date, "downloadURL": url, "size": size,
+                  "versions": [{
+                      "version": env["VERSION"], "date": date, "downloadURL": url, "size": size,
+                      "localizedDescription": env["NOTES"], "minOSVersion": "26.0",
+                  }],
+              }],
+          }, open("source.json", "w"), indent=2)
           S
-          cat > T/UI/T.swift <<'S'
-          import XCTest
-          final class T: XCTestCase {
-              let app = XCUIApplication()
-              func check(_ name: String, day offset: Int) {
-                  sleep(3)
-                  let d = Calendar.current.date(byAdding: .day, value: offset, to: .now)!
-                  let titles = [0: "Today", 1: "Tomorrow", -1: "Yesterday"]
-                  let title = titles[offset] ?? d.formatted(.dateTime.weekday(.wide).day().month())
-                  XCTAssertTrue(app.navigationBars[title].exists || app.staticTexts[title].exists, "\(name): no title \(title)")
-                  let sel = app.scrollViews.buttons.matching(NSPredicate(format: "selected == true")).firstMatch
-                  XCTAssertTrue(sel.exists, "\(name): none selected")
-                  XCTAssertEqual(sel.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2, name)
-                  XCTAssertTrue(sel.label.hasSuffix("\(Calendar.current.component(.day, from: d))"), "\(name): \(sel.label)")
-                  let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
-              }
-              func snap(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
-              func drag(_ dx: CGFloat) {
-                  let sel = app.scrollViews.buttons.matching(NSPredicate(format: "selected == true")).firstMatch
-                  let c = sel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                  c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: dx, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
-              }
-              func testStrip() {
-                  app.launchArguments = ["-tab", "matches"]; app.launch()
-                  check("1-start", day: 0)
-                  drag(-112 - 10); check("2-forward", day: 2)
-                  drag(168 + 10); check("3-back", day: -1)
-                  let c = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-                  let sel = app.scrollViews.buttons.matching(NSPredicate(format: "selected == true")).firstMatch.frame
-                  c.withOffset(CGVector(dx: sel.midX + 112, dy: sel.midY)).tap(); check("4-tap", day: 1)
-                  app.tabBars.buttons["Live"].tap(); app.tabBars.buttons["Matches"].tap(); check("5-return", day: 1)
-                  c.withOffset(CGVector(dx: sel.midX - 112, dy: sel.midY)).tap(); check("6-yesterday", day: -1)
-                  app.swipeUp(velocity: .slow); sleep(1); snap("7-scrolled")
-                  app.swipeDown(); app.swipeDown(); sleep(2)
-                  app.staticTexts["Fulham"].firstMatch.tap(); sleep(4)
-                  app.swipeUp(velocity: .slow); sleep(1); snap("8a-detail")
-                  app.swipeUp(velocity: .slow); sleep(1); snap("8b-detail")
-                  app.swipeUp(); sleep(1); snap("8c-detail")
-                  app.terminate(); app.launchArguments = ["-tab", "tables", "-tableLeague", "ger.1"]; app.launch(); sleep(4)
-                  app.swipeUp(velocity: .slow); sleep(1); snap("9a-table")
-                  app.swipeUp(); app.swipeUp(); sleep(1); snap("9b-table")
-              }
-          }
-          S
-          cd T && xcodegen -q
-          UDID=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE '[0-9A-F-]{36}')
-          xcodebuild test -quiet -project T.xcodeproj -scheme UI -destination "id=$UDID" -derivedDataPath dd -resultBundlePath r.xcresult 2>&1 | grep -E "error:|passed|failed" || true
-          xcrun xcresulttool get test-results summary --path r.xcresult | grep -E '"(result|passedTests|failedTests|failureText)"'
-          xcrun xcresulttool export attachments --path r.xcresult --output-path ../shots
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: swipe
-          path: shots
+          gh release create "v$VERSION" Football.ipa source.json \
+            App/Assets.xcassets/AppIcon.appiconset/icon-1024.png \
+            --target "$GITHUB_SHA" --title "$VERSION" --notes "$(git log -1 --pretty=%s)" --latest

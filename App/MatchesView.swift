@@ -56,13 +56,10 @@ struct MatchList<Key: Hashable>: View {
         List {
             ForEach(groups ?? []) { group in
                 Section {
+                    SectionHeading(group.league.name)
                     ForEach(group.matches) { match in
                         NavigationLink(value: match) { MatchRow(match: match) }
                     }
-                } header: {
-                    Text(group.league.name)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Color(.secondaryLabel))
                 }
                 .listSectionSeparator(.hidden)
             }
@@ -105,6 +102,22 @@ struct MatchList<Key: Hashable>: View {
             // Keep showing the last good data; only the empty screen reports an error.
             if !Task.isCancelled { failed = true }
         }
+    }
+}
+
+/// A plain row rather than a list header, which would stick and overlap the rows below it.
+struct SectionHeading: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.top, 16)
+            .listRowSeparator(.hidden)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
