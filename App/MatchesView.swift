@@ -2,17 +2,24 @@ import SwiftUI
 
 struct MatchesView: View {
     @State private var day = Calendar.current.startOfDay(for: .now)
-    @State private var liveOnly = false
+    @State private var liveOnly = UserDefaults.standard.bool(forKey: Setting.startWithNow)
+    @AppStorage(Setting.premier) private var showsPremier = true
+    @AppStorage(Setting.champions) private var showsChampions = true
 
     /// What the list is showing; a change reloads it.
-    private enum Filter: Hashable {
-        case day(Date), live
+    private struct Filter: Hashable {
+        let day: Date?
+        let leagues: [League]
+    }
+
+    private var leagues: [League] {
+        (showsPremier ? [.premier] : []) + (showsChampions ? [.champions] : [])
     }
 
     var body: some View {
         NavigationStack {
             MatchList(
-                key: liveOnly ? Filter.live : .day(day),
+                key: Filter(day: liveOnly ? nil : day, leagues: leagues),
                 empty: liveOnly
                     ? ContentUnavailableView(
                         "Nothing live", systemImage: "moon.zzz",
@@ -21,7 +28,9 @@ struct MatchesView: View {
                         "No matches", systemImage: "calendar",
                         description: Text("Nothing scheduled on this day."))
             ) {
-                liveOnly ? try await API.liveMatches() : try await API.matches(on: day)
+                liveOnly
+                    ? try await API.liveMatches(in: leagues)
+                    : try await API.matches(on: day, in: leagues)
             }
             .navigationTitle(title)
             .safeAreaBar(edge: .top) {

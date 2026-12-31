@@ -10,6 +10,7 @@ struct LeagueView: View {
     @State private var assists: [Scorer] = []
     @State private var news: [Article] = []
     @State private var failed = false
+    @AppStorage(Setting.news) private var showsNews = true
 
     var body: some View {
         NavigationStack {
@@ -20,7 +21,7 @@ struct LeagueView: View {
                 matchSection("Results", results)
                 ScorerSection(title: "Top scorers", scorers: goals)
                 ScorerSection(title: "Top assists", scorers: assists)
-                NewsSection(articles: news)
+                if showsNews { NewsSection(articles: news) }
             }
             .listStyle(.plain)
             .navigationLinkIndicatorVisibility(.hidden)
@@ -100,7 +101,11 @@ struct LeagueView: View {
 
 private struct TableSection: View {
     let group: TableGroup
-    @State private var expanded = false
+    @AppStorage(Setting.fullTables) private var fullTables = false
+    /// Set once the button is used; until then the setting decides.
+    @State private var choice: Bool?
+
+    private var expanded: Bool { choice ?? fullTables }
 
     private static let preview = 6
 
@@ -121,10 +126,12 @@ private struct TableSection: View {
                 ZoneLegend(zones: zones).listRowSeparator(.hidden)
             }
             if group.rows.count > Self.preview {
-                ExpandButton(expanded: $expanded, more: "Show full table")
+                ExpandButton(
+                    expanded: Binding { expanded } set: { choice = $0 }, more: "Show full table")
             }
         }
         .listSectionSeparator(.hidden)
+        .onChange(of: fullTables) { choice = nil }
     }
 
     /// Every zone in the table, once each, from top to bottom.

@@ -20,6 +20,7 @@ in Xcode 26 and run it on your phone.
 ## Change things
 
 - Competitions: `League` in `App/Models.swift`, and the tabs in `App/FootballApp.swift`
+- Settings: `App/SettingsView.swift`
 - Data: `App/API.swift`, which reads ESPN's public JSON endpoints. They are undocumented and could
   change. Broadcaster listings are for the US.
 - Crests: `App/Crest.swift`, from ESPN's image library. They remain the clubs' trademarks.

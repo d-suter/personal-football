@@ -6,26 +6,29 @@ enum API {
 
     // MARK: Matches
 
-    static func matches(on day: Date) async throws -> [LeagueMatches] {
+    static func matches(on day: Date, in leagues: [League]) async throws -> [LeagueMatches] {
         let interval = Calendar.current.dateInterval(of: .day, for: day)
             ?? DateInterval(start: day, duration: 86_400)
-        return try await matches(from: interval.start, to: interval.end.addingTimeInterval(-1)) {
+        return try await matches(
+            in: leagues, from: interval.start, to: interval.end.addingTimeInterval(-1)
+        ) {
             $0.date >= interval.start && $0.date < interval.end
         }
     }
 
-    static func liveMatches() async throws -> [LeagueMatches] {
+    static func liveMatches(in leagues: [League]) async throws -> [LeagueMatches] {
         // Look back a few hours so matches that kicked off before midnight are included.
-        try await matches(from: .now.addingTimeInterval(-5 * 3600), to: .now) { $0.status.isLive }
+        try await matches(in: leagues, from: .now.addingTimeInterval(-5 * 3600), to: .now) { $0.status.isLive }
     }
 
     private static func matches(
-        from start: Date, to end: Date, where include: @escaping @Sendable (Match) -> Bool
+        in leagues: [League], from start: Date, to end: Date,
+        where include: @escaping @Sendable (Match) -> Bool
     ) async throws -> [LeagueMatches] {
         let days = Set([espnDate(start, "yyyyMMdd"), espnDate(end, "yyyyMMdd")])
 
         return try await withThrowingTaskGroup(of: (String, [Match]?).self) { group in
-            for league in League.all {
+            for league in leagues {
                 for day in days {
                     group.addTask {
                         // One failing competition shouldn't hide the others.
@@ -44,7 +47,7 @@ enum API {
             try Task.checkCancellation()
             guard anySucceeded else { throw URLError(.cannotLoadFromNetwork) }
 
-            return League.all.compactMap { league in
+            return leagues.compactMap { league in
                 guard let matches = found[league.id], !matches.isEmpty else { return nil }
                 return LeagueMatches(
                     league: league,

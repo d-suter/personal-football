@@ -12,6 +12,9 @@ struct FootballApp: App {
 
 struct RootView: View {
     @AppStorage("selectedTab") private var tab = "matches"
+    @AppStorage(Setting.premier) private var showsPremier = true
+    @AppStorage(Setting.champions) private var showsChampions = true
+    @AppStorage(Setting.appearance) private var appearance = Appearance.system
 
     var body: some View {
         TabView(selection: $tab) {
@@ -21,18 +24,28 @@ struct RootView: View {
             } label: {
                 Image(systemName: "calendar").accessibilityLabel("Matches")
             }
-            Tab(value: "premier") {
-                LeagueView(league: .premier)
-            } label: {
-                Image("PremierLeague").accessibilityLabel("Premier League")
+            if showsPremier {
+                Tab(value: "premier") {
+                    LeagueView(league: .premier)
+                } label: {
+                    Image("PremierLeague").accessibilityLabel("Premier League")
+                }
             }
-            Tab(value: "champions") {
-                LeagueView(league: .champions)
+            if showsChampions {
+                Tab(value: "champions") {
+                    LeagueView(league: .champions)
+                } label: {
+                    Image("ChampionsLeague").accessibilityLabel("Champions League")
+                }
+            }
+            Tab(value: "settings") {
+                SettingsView()
             } label: {
-                Image("ChampionsLeague").accessibilityLabel("Champions League")
+                Image(systemName: "gearshape").accessibilityLabel("Settings")
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .preferredColorScheme(appearance.colorScheme)
     }
 }
 

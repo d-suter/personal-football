@@ -7,7 +7,6 @@ struct League: Identifiable, Hashable {
     // IDs are ESPN league slugs.
     static let premier = League(id: "eng.1", name: "Premier League")
     static let champions = League(id: "uefa.champions", name: "Champions League")
-    static let all = [premier, champions]
 }
 
 struct Match: Identifiable, Hashable {
