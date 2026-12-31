@@ -3,7 +3,7 @@ name: Build IPA
 on:
   push:
     branches: [main]
-    paths: ["App/**", "Football.xcodeproj/**", ".github/workflows/build.yml"]
+    paths: ["App/**", "Football.xcodeproj/**", "design/listing/**", ".github/**"]
   workflow_dispatch:
 
 permissions:
@@ -59,31 +59,8 @@ jobs:
 
       - name: Publish release and Feather source
         run: |
-          NOTES=$(git log -1 --pretty=%s) python3 - <<'S'
-          import datetime, json, os
-          env = os.environ
-          base = f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/releases/download/v{env['VERSION']}"
-          url, icon = base + "/Football.ipa", base + "/icon-1024.png"
-          date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-          size = os.path.getsize("Football.ipa")
-          bundle = "app.personal.football"
-          json.dump({
-              "name": "Football",
-              "identifier": bundle + ".source",
-              "apps": [{
-                  "name": "Football",
-                  "bundleIdentifier": bundle,
-                  "developerName": "Personal",
-                  "iconURL": icon,
-                  "localizedDescription": "Football fixtures, live scores and tables.",
-                  "version": env["VERSION"], "versionDate": date, "downloadURL": url, "size": size,
-                  "versions": [{
-                      "version": env["VERSION"], "date": date, "downloadURL": url, "size": size,
-                      "localizedDescription": env["NOTES"], "minOSVersion": "26.0",
-                  }],
-              }],
-          }, open("source.json", "w"), indent=2)
-          S
+          NOTES=$(git log -1 --pretty=%s)
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          python3 .github/source.py releases.json "$VERSION" Football.ipa "$NOTES"
           gh release create "v$VERSION" Football.ipa source.json \
-            App/Assets.xcassets/AppIcon.appiconset/icon-1024.png \
-            --target "$GITHUB_SHA" --title "$VERSION" --notes "$(git log -1 --pretty=%s)" --latest
+            --target "$GITHUB_SHA" --title "$VERSION" --notes "$NOTES" --latest
