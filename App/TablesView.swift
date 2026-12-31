@@ -50,6 +50,7 @@ struct TablesView: View {
                 }
             }
             .navigationTitle(league.name)
+            .collapsingTitle()
             .toolbar {
                 Menu("Competition", systemImage: "line.3.horizontal.decrease") {
                     Picker("Competition", selection: $leagueID) {

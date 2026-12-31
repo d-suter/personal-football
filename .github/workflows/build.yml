@@ -105,6 +105,7 @@ jobs:
                   XCTAssertTrue(sel.label.hasSuffix("\(Calendar.current.component(.day, from: d))"), "\(name): \(sel.label)")
                   let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
               }
+              func snap(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
               func drag(_ dx: CGFloat) {
                   let sel = app.scrollViews.buttons.matching(NSPredicate(format: "selected == true")).firstMatch
                   let c = sel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -118,6 +119,12 @@ jobs:
                   let c = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
                   let sel = app.scrollViews.buttons.matching(NSPredicate(format: "selected == true")).firstMatch.frame
                   c.withOffset(CGVector(dx: sel.midX + 112, dy: sel.midY)).tap(); check("4-tap", day: 1)
+                  for (i, tab) in ["matches", "live", "tables"].enumerated() {
+                      app.terminate(); app.launchArguments = ["-tab", tab, "-tableLeague", "eng.1"]; app.launch(); sleep(5)
+                      snap("\(5 + i)a-\(tab)")
+                      app.swipeUp(velocity: .slow); sleep(2); snap("\(5 + i)b-\(tab)")
+                      app.swipeDown(); app.swipeDown(); sleep(3); snap("\(5 + i)c-\(tab)")
+                  }
               }
           }
           S
