@@ -170,10 +170,21 @@ struct LoadFailedView: View {
     }
 }
 
-/// A week back and two weeks ahead, with a glass pill on the selected day.
+/// A week back and two weeks ahead. The day in the middle is always the selected one.
 struct DayStrip: View {
     @Binding var day: Date
-    @Namespace private var glass
+
+    /// Follows the scroll position; `day` only changes once scrolling settles,
+    /// so passing over a day doesn't load its matches.
+    @State private var centered: Date?
+    @State private var isScrolling = false
+
+    private static let cellWidth: CGFloat = 52
+
+    init(day: Binding<Date>) {
+        _day = day
+        _centered = State(initialValue: day.wrappedValue)
+    }
 
     private var days: [Date] {
         let calendar = Calendar.current
@@ -182,50 +193,58 @@ struct DayStrip: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
+        GeometryReader { geometry in
             ScrollView(.horizontal) {
-                GlassEffectContainer {
-                    HStack(spacing: 4) {
-                        ForEach(days, id: \.self) { date in
-                            Button {
-                                withAnimation(.snappy) {
-                                    day = date
-                                    proxy.scrollTo(date, anchor: .center)
-                                }
-                            } label: {
-                                cell(date)
-                            }
-                            .buttonStyle(.plain)
-                            .id(date)
+                HStack(spacing: 4) {
+                    ForEach(days, id: \.self) { date in
+                        Button {
+                            withAnimation(.snappy) { centered = date }
+                            day = date
+                        } label: {
+                            cell(date)
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
                 }
+                .scrollTargetLayout()
             }
             .scrollIndicators(.hidden)
-            .onAppear { proxy.scrollTo(day, anchor: .center) }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $centered)
+            // Lets the first and last day reach the middle too.
+            .contentMargins(
+                .horizontal, max(0, (geometry.size.width - Self.cellWidth) / 2), for: .scrollContent)
+            .onScrollPhaseChange { _, phase in
+                isScrolling = phase != .idle
+                commit()
+            }
+            .onChange(of: centered) { commit() }
         }
+        .frame(height: 52)
+        .background {
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color(.secondarySystemFill))
+                .frame(width: Self.cellWidth)
+        }
+        .padding(.vertical, 6)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .sensoryFeedback(.selection, trigger: centered)
     }
 
-    @ViewBuilder private func cell(_ date: Date) -> some View {
-        let selected = date == day
-        let label = VStack(spacing: 2) {
+    private func commit() {
+        if !isScrolling, let centered, centered != day { day = centered }
+    }
+
+    private func cell(_ date: Date) -> some View {
+        let selected = date == centered
+        return VStack(spacing: 2) {
             Text(date, format: .dateTime.weekday(.abbreviated)).font(.caption2)
             Text(date, format: .dateTime.day()).font(.callout.weight(.medium)).monospacedDigit()
         }
         .foregroundStyle(selected ? .primary : .secondary)
-        .frame(minWidth: 48, minHeight: 48)
+        .frame(width: Self.cellWidth, height: 52)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
-
-        if selected {
-            label
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
-                .glassEffectID("selected", in: glass)
-        } else {
-            label
-        }
     }
 }
