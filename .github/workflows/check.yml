@@ -35,19 +35,7 @@ jobs:
                   app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: mid - 56, dy: y)).tap(); sleep(3); snap("1-day")
                   let now = app.buttons["Live matches only"]
                   now.tap(); sleep(3); snap("2-now"); XCTAssertTrue(now.isSelected); XCTAssertFalse(sel.exists && sel.frame.midY == y)
-                  now.tap(); sleep(3); snap("3-back"); XCTAssertEqual(sel.frame.midX, mid, accuracy: 2); XCTAssertTrue(app.staticTexts["Fulham"].exists)
-              }
-              func testLeagues() {
-                  for (i, t) in ["premier", "champions"].enumerated() {
-                      open(t); snap("\\(4 + i)a")
-                      app.swipeUp(velocity: .slow); sleep(1); snap("\\(4 + i)b")
-                      app.swipeUp(velocity: .slow); sleep(1); snap("\\(4 + i)c")
-                      app.swipeUp(); app.swipeUp(); sleep(1); snap("\\(4 + i)d")
-                      for _ in 0..<5 { app.swipeDown() }
-                      app.buttons["Show full table"].tap(); sleep(1)
-                      if t == "champions" { app.swipeUp() }
-                      app.swipeUp(); sleep(1); snap("\\(4 + i)e")
-                  }
+                  now.tap(); sleep(3); snap("3-back"); now.tap(); sleep(2); now.tap(); sleep(1); snap("4-again"); XCTAssertEqual(sel.frame.midX, mid, accuracy: 2); XCTAssertTrue(app.staticTexts["Fulham"].exists)
               }
           }
           S

@@ -50,7 +50,8 @@ private struct NowButton: View {
 
     var body: some View {
         Button {
-            withAnimation(.snappy) { isOn.toggle() }
+            // Only the button animates: animating the day strip back in leaves it off-centre.
+            isOn.toggle()
         } label: {
             HStack(spacing: 7) {
                 if isOn { LiveLight().transition(.scale.combined(with: .opacity)) }
@@ -60,6 +61,7 @@ private struct NowButton: View {
             .frame(height: 34)
             .background(Color(.secondarySystemFill), in: .capsule)
             .contentShape(.capsule)
+            .animation(.snappy, value: isOn)
         }
         .buttonStyle(.plain)
         .fixedSize()

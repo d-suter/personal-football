@@ -141,9 +141,10 @@ struct Zone: Hashable {
 
     /// ESPN describes each zone in words. Its own colours are too alike to tell apart.
     init(description: String) {
-        name = description
+        let short = description
             .replacing("Qualifies for ", with: "")
             .replacing("Relegated", with: "Relegation")
+        name = short.prefix(1).uppercased() + short.dropFirst()
         let text = description.lowercased()
         let isPartial = text.contains("qualifying") || text.contains("playoff")
 
