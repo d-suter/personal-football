@@ -23,6 +23,9 @@ struct MatchView: View {
                         ForEach(details.stats) { StatRow(stat: $0) }
                     }
                 }
+                if let lineups = details.lineups {
+                    section("Line-ups") { LineupRows(lineups: lineups) }
+                }
             } else if failed {
                 Text("Couldn’t load match details. Pull to retry.")
                     .font(.footnote)
@@ -147,6 +150,67 @@ private struct EventRow: View {
 
     private func card(_ color: Color) -> some View {
         Image(systemName: "rectangle.portrait.fill").foregroundStyle(color)
+    }
+}
+
+/// Both teams side by side: formation, starting eleven, then substitutes.
+private struct LineupRows: View {
+    let lineups: MatchDetails.Lineups
+
+    var body: some View {
+        HStack {
+            Crest(teamID: lineups.home.teamID)
+            Text(lineups.home.formation)
+            Spacer()
+            Text(lineups.away.formation)
+            Crest(teamID: lineups.away.teamID)
+        }
+        .fontWeight(.medium)
+        .monospacedDigit()
+
+        rows(lineups.home.starters, lineups.away.starters)
+
+        if !lineups.home.bench.isEmpty || !lineups.away.bench.isEmpty {
+            Text("Substitutes")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.top, 12)
+            rows(lineups.home.bench, lineups.away.bench)
+        }
+    }
+
+    private func rows(_ home: [MatchDetails.Player], _ away: [MatchDetails.Player]) -> some View {
+        ForEach(0..<max(home.count, away.count), id: \.self) { index in
+            HStack(spacing: 16) {
+                cell(index < home.count ? home[index] : nil)
+                cell(index < away.count ? away[index] : nil)
+            }
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    private func cell(_ player: MatchDetails.Player?) -> some View {
+        HStack(spacing: 8) {
+            if let player {
+                Text(player.number)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .frame(width: 24, alignment: .leading)
+                Text(player.name).lineLimit(1)
+                if player.cameOn {
+                    Image(systemName: "arrow.up").foregroundStyle(.green)
+                        .accessibilityLabel("Came on")
+                }
+                if player.wentOff {
+                    Image(systemName: "arrow.down").foregroundStyle(.red)
+                        .accessibilityLabel("Went off")
+                }
+            }
+        }
+        .font(.subheadline)
+        .imageScale(.small)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

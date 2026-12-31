@@ -10,14 +10,7 @@ struct League: Identifiable, Hashable {
         League(id: "uefa.champions", name: "Champions League"),
         League(id: "esp.1", name: "La Liga"),
         League(id: "ger.1", name: "Bundesliga"),
-        League(id: "ita.1", name: "Serie A"),
-        League(id: "fra.1", name: "Ligue 1"),
         League(id: "uefa.europa", name: "Europa League"),
-        League(id: "ned.1", name: "Eredivisie"),
-        League(id: "por.1", name: "Primeira Liga"),
-        League(id: "sco.1", name: "Scottish Premiership"),
-        League(id: "eng.2", name: "Championship"),
-        League(id: "usa.1", name: "MLS"),
     ]
 }
 
@@ -66,6 +59,7 @@ struct MatchDetails {
     let awayScore: String?
     let events: [Event]
     let stats: [Stat]
+    let lineups: Lineups?
 
     struct Event: Identifiable {
         let id: String
@@ -78,6 +72,25 @@ struct MatchDetails {
 
     enum Kind {
         case goal, ownGoal, penalty, yellow, red
+    }
+
+    struct Lineups {
+        let home: Lineup
+        let away: Lineup
+    }
+
+    struct Lineup {
+        let teamID: String
+        let formation: String
+        let starters: [Player]
+        let bench: [Player]
+    }
+
+    struct Player: Hashable {
+        let number: String
+        let name: String
+        let cameOn: Bool
+        let wentOff: Bool
     }
 
     struct Stat: Identifiable {

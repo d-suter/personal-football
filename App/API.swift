@@ -117,9 +117,33 @@ enum API {
             return .init(name: name, home: h + unit, away: a + unit)
         }
 
+        func lineup(_ side: String, _ team: Match.Side) -> MatchDetails.Lineup? {
+            guard let entry = response.rosters?.first(where: { $0.homeAway == side }),
+                  let players = entry.roster, players.contains(where: { $0.starter == true })
+            else { return nil }
+
+            func list(starters: Bool) -> [MatchDetails.Player] {
+                players.filter { ($0.starter == true) == starters }.map {
+                    .init(
+                        number: $0.jersey ?? "",
+                        name: $0.athlete?.shortName ?? $0.athlete?.displayName ?? "–",
+                        cameOn: $0.subbedIn == true, wentOff: $0.subbedOut == true)
+                }
+            }
+            return .init(
+                teamID: team.teamID, formation: entry.formation ?? "",
+                starters: list(starters: true), bench: list(starters: false))
+        }
+        // Published about an hour before kick-off, so often missing for upcoming matches.
+        var lineups: MatchDetails.Lineups?
+        if let home = lineup("home", match.home), let away = lineup("away", match.away) {
+            lineups = .init(home: home, away: away)
+        }
+
         return MatchDetails(
             status: status, homeScore: score("home"), awayScore: score("away"),
-            events: events, stats: status?.hasScore == true ? stats : [])
+            events: events, stats: status?.hasScore == true ? stats : [],
+            lineups: lineups)
     }
 
     private static let shownStats = [
@@ -233,6 +257,7 @@ private struct Summary: Decodable {
     let header: Header?
     let keyEvents: [KeyEvent]?
     let boxscore: Boxscore?
+    let rosters: [Roster]?
 
     struct Header: Decodable { let competitions: [Competition]? }
     struct Competition: Decodable {
@@ -255,7 +280,22 @@ private struct Summary: Decodable {
         let displayName: String?
     }
     struct Participant: Decodable { let athlete: Athlete? }
-    struct Athlete: Decodable { let displayName: String? }
+    struct Athlete: Decodable {
+        let displayName: String?
+        let shortName: String?
+    }
+    struct Roster: Decodable {
+        let homeAway: String?
+        let formation: String?
+        let roster: [Player]?
+    }
+    struct Player: Decodable {
+        let starter: Bool?
+        let jersey: String?
+        let athlete: Athlete?
+        let subbedIn: Bool?
+        let subbedOut: Bool?
+    }
     struct Boxscore: Decodable { let teams: [TeamStats]? }
     struct TeamStats: Decodable {
         let homeAway: String?
