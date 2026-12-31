@@ -29,6 +29,12 @@ jobs:
               func open(_ tab: String) { app.terminate(); app.launchArguments = ["-selectedTab", tab]; app.launch(); sleep(6) }
               func testMatches() {
                   open("matches")
+                  let bar = app.tabBars.buttons
+                  XCTAssertEqual(bar.count, 3); snap("0a-matches")
+                  bar.element(boundBy: 1).tap(); sleep(4); snap("0b-premier"); XCTAssertTrue(app.staticTexts["Premier League"].exists)
+                  bar.element(boundBy: 2).tap(); sleep(4); snap("0c-champions"); XCTAssertTrue(app.staticTexts["Champions League"].exists)
+                  print("TABS", (0..<3).map { bar.element(boundBy: $0).label })
+                  bar.element(boundBy: 0).tap(); sleep(2)
                   let mid = app.windows.firstMatch.frame.midX
                   let sel = app.scrollViews.buttons.matching(NSPredicate(format: "selected == true")).firstMatch
                   let y = sel.frame.midY; XCTAssertEqual(sel.frame.midX, mid, accuracy: 2)

@@ -15,12 +15,21 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Matches", systemImage: "calendar", value: "matches") { MatchesView() }
-            Tab("Premier League", systemImage: "soccerball", value: "premier") {
-                LeagueView(league: .premier)
+            // Icons only; the names are still there for VoiceOver.
+            Tab(value: "matches") {
+                MatchesView()
+            } label: {
+                Image(systemName: "calendar").accessibilityLabel("Matches")
             }
-            Tab("Champions League", systemImage: "trophy", value: "champions") {
+            Tab(value: "premier") {
+                LeagueView(league: .premier)
+            } label: {
+                Image("PremierLeague").accessibilityLabel("Premier League")
+            }
+            Tab(value: "champions") {
                 LeagueView(league: .champions)
+            } label: {
+                Image("ChampionsLeague").accessibilityLabel("Champions League")
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
