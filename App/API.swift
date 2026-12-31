@@ -22,14 +22,14 @@ enum API {
     private static func matches(
         from start: Date, to end: Date, where include: @escaping @Sendable (Match) -> Bool
     ) async throws -> [LeagueMatches] {
-        let days = Set([espnDay(start), espnDay(end)])
+        let days = Set([espnDate(start, "yyyyMMdd"), espnDate(end, "yyyyMMdd")])
 
         return try await withThrowingTaskGroup(of: (String, [Match]?).self) { group in
             for league in League.all {
                 for day in days {
                     group.addTask {
                         // One failing competition shouldn't hide the others.
-                        (league.id, try? await scoreboard(league, day: day))
+                        (league.id, try? await scoreboard(league, dates: day))
                     }
                 }
             }
@@ -54,9 +54,24 @@ enum API {
         }
     }
 
-    private static func scoreboard(_ league: League, day: String) async throws -> [Match] {
+    /// Every match from last month to next month, in order.
+    static func season(of league: League) async throws -> [Match] {
+        let months = Set([-1, 0, 1].compactMap {
+            Calendar.current.date(byAdding: .month, value: $0, to: .now)
+        }.map { espnDate($0, "yyyyMM") })
+
+        return try await withThrowingTaskGroup(of: [Match].self) { group in
+            for month in months {
+                group.addTask { try await scoreboard(league, dates: month) }
+            }
+            return try await group.reduce(into: []) { $0 += $1 }
+                .sorted { ($0.date, $0.home.name) < ($1.date, $1.home.name) }
+        }
+    }
+
+    private static func scoreboard(_ league: League, dates: String) async throws -> [Match] {
         let response: Scoreboard = try await get(
-            "/site/v2/sports/soccer/\(league.id)/scoreboard?dates=\(day)")
+            "/site/v2/sports/soccer/\(league.id)/scoreboard?limit=400&dates=\(dates)")
 
         return (response.events ?? []).compactMap { event in
             guard let game = event.competitions.first,
@@ -189,6 +204,36 @@ enum API {
         }
     }
 
+    // MARK: Scorers and news
+
+    static func scorers(in league: League) async throws -> (goals: [Scorer], assists: [Scorer]) {
+        let response: Statistics = try await get("/site/v2/sports/soccer/\(league.id)/statistics")
+
+        func leaders(_ name: String) -> [Scorer] {
+            (response.stats?.first { $0.name == name }?.leaders ?? []).map {
+                Scorer(
+                    id: $0.athlete.id, name: $0.athlete.displayName,
+                    teamID: $0.athlete.team?.id, team: $0.athlete.team?.displayName ?? "",
+                    count: Int($0.value))
+            }
+        }
+        return (leaders("goalsLeaders"), leaders("assistsLeaders"))
+    }
+
+    static func news(about league: League) async throws -> [Article] {
+        let response: News = try await get("/site/v2/sports/soccer/\(league.id)/news?limit=20")
+        return (response.articles ?? []).compactMap { article in
+            // "Media" entries are video clips.
+            guard article.type != "Media",
+                  let url = article.links?.web?.href.flatMap(URL.init(string:))
+            else { return nil }
+            return Article(
+                headline: article.headline,
+                published: article.published.flatMap { try? Date($0, strategy: .iso8601) },
+                url: url)
+        }
+    }
+
     // MARK: Helpers
 
     private static func get<T: Decodable>(_ path: String) async throws -> T {
@@ -203,8 +248,8 @@ enum API {
     }
 
     /// ESPN groups matches by US Eastern day, which can differ from the local one.
-    private static func espnDay(_ date: Date) -> String {
-        formatter("yyyyMMdd", zone: "America/New_York").string(from: date)
+    private static func espnDate(_ date: Date, _ format: String) -> String {
+        formatter(format, zone: "America/New_York").string(from: date)
     }
 
     /// Kick-off times look like "2026-12-30T19:30Z", without seconds.
@@ -305,6 +350,41 @@ private struct Summary: Decodable {
         let name: String
         let displayValue: String?
     }
+}
+
+private struct Statistics: Decodable {
+    let stats: [Category]?
+
+    struct Category: Decodable {
+        let name: String
+        let leaders: [Leader]?
+    }
+    struct Leader: Decodable {
+        let value: Double
+        let athlete: Athlete
+    }
+    struct Athlete: Decodable {
+        let id: String
+        let displayName: String
+        let team: Club?
+    }
+    struct Club: Decodable {
+        let id: String?
+        let displayName: String?
+    }
+}
+
+private struct News: Decodable {
+    let articles: [Item]?
+
+    struct Item: Decodable {
+        let type: String?
+        let headline: String
+        let published: String?
+        let links: Links?
+    }
+    struct Links: Decodable { let web: Web? }
+    struct Web: Decodable { let href: String? }
 }
 
 private struct Standings: Decodable {

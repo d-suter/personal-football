@@ -2,44 +2,92 @@ import SwiftUI
 
 struct MatchesView: View {
     @State private var day = Calendar.current.startOfDay(for: .now)
+    @State private var liveOnly = false
+
+    /// What the list is showing; a change reloads it.
+    private enum Filter: Hashable {
+        case day(Date), live
+    }
 
     var body: some View {
         NavigationStack {
             MatchList(
-                key: day,
-                empty: ContentUnavailableView(
-                    "No matches", systemImage: "calendar",
-                    description: Text("Nothing scheduled on this day."))
+                key: liveOnly ? Filter.live : .day(day),
+                empty: liveOnly
+                    ? ContentUnavailableView(
+                        "Nothing live", systemImage: "moon.zzz",
+                        description: Text("Matches appear here once they kick off."))
+                    : ContentUnavailableView(
+                        "No matches", systemImage: "calendar",
+                        description: Text("Nothing scheduled on this day."))
             ) {
-                try await API.matches(on: day)
+                liveOnly ? try await API.liveMatches() : try await API.matches(on: day)
             }
             .navigationTitle(title)
-            .safeAreaBar(edge: .top) { DayStrip(day: $day) }
+            .safeAreaBar(edge: .top) {
+                if !liveOnly { DayStrip(day: $day) }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { NowButton(isOn: $liveOnly) }
+                    .sharedBackgroundVisibility(.hidden)
+            }
         }
     }
 
     private var title: String {
+        if liveOnly { return "Live" }
         let calendar = Calendar.current
         if calendar.isDateInToday(day) { return "Today" }
         if calendar.isDateInTomorrow(day) { return "Tomorrow" }
         if calendar.isDateInYesterday(day) { return "Yesterday" }
-        return day.formatted(.dateTime.weekday(.wide).day().month())
+        return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     }
 }
 
-struct LiveView: View {
+/// Switches between the chosen day and live matches, with a pulsing green light while on.
+private struct NowButton: View {
+    @Binding var isOn: Bool
+
     var body: some View {
-        NavigationStack {
-            MatchList(
-                key: "live",
-                empty: ContentUnavailableView(
-                    "Nothing live", systemImage: "moon.zzz",
-                    description: Text("Matches appear here once they kick off."))
-            ) {
-                try await API.liveMatches()
+        Button {
+            withAnimation(.snappy) { isOn.toggle() }
+        } label: {
+            HStack(spacing: 7) {
+                if isOn { LiveLight().transition(.scale.combined(with: .opacity)) }
+                Text("Now").font(.subheadline.weight(.semibold))
             }
-            .navigationTitle("Live")
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(Color(.secondarySystemFill), in: .capsule)
+            .contentShape(.capsule)
         }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityLabel("Live matches only")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+private struct LiveLight: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if reduceMotion {
+            dot
+        } else {
+            dot.phaseAnimator([false, true]) { dot, bright in
+                dot
+                    .opacity(bright ? 1 : 0.45)
+                    .background {
+                        Circle().fill(.green.opacity(bright ? 0.3 : 0)).scaleEffect(bright ? 2 : 1)
+                    }
+            } animation: { _ in .easeInOut(duration: 0.8) }
+        }
+    }
+
+    private var dot: some View {
+        Circle().fill(.green).frame(width: 8, height: 8)
     }
 }
 
@@ -50,6 +98,7 @@ struct MatchList<Key: Hashable>: View {
     let load: () async throws -> [LeagueMatches]
 
     @State private var groups: [LeagueMatches]?
+    @State private var loadedKey: Key?
     @State private var failed = false
 
     var body: some View {
@@ -79,8 +128,12 @@ struct MatchList<Key: Hashable>: View {
         .collapsingTitle()
         .refreshable { await refresh() }
         .task(id: key) {
-            groups = nil
-            failed = false
+            // Coming back from a match keeps the list as it was.
+            if loadedKey != key {
+                groups = nil
+                failed = false
+                loadedKey = key
+            }
             while !Task.isCancelled {
                 await refresh()
                 try? await Task.sleep(for: .seconds(hasLive ? 30 : 120))
@@ -123,12 +176,19 @@ struct SectionHeading: View {
 
 struct MatchRow: View {
     let match: Match
+    var showsDay = false
 
     var body: some View {
         HStack(spacing: 16) {
-            StatusLabel(match: match)
-                .font(.footnote)
-                .frame(minWidth: 52, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                if showsDay, !match.status.isLive {
+                    Text(match.date, format: .dateTime.day().month(.abbreviated))
+                        .foregroundStyle(.secondary)
+                }
+                StatusLabel(match: match)
+            }
+            .font(.footnote)
+            .frame(minWidth: 56, alignment: .leading)
             VStack(alignment: .leading, spacing: 6) {
                 side(match.home)
                 side(match.away)

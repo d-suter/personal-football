@@ -4,14 +4,10 @@ struct League: Identifiable, Hashable {
     let id: String
     let name: String
 
-    /// Add or remove competitions here. IDs are ESPN league slugs.
-    static let all = [
-        League(id: "eng.1", name: "Premier League"),
-        League(id: "uefa.champions", name: "Champions League"),
-        League(id: "esp.1", name: "La Liga"),
-        League(id: "ger.1", name: "Bundesliga"),
-        League(id: "uefa.europa", name: "Europa League"),
-    ]
+    // IDs are ESPN league slugs.
+    static let premier = League(id: "eng.1", name: "Premier League")
+    static let champions = League(id: "uefa.champions", name: "Champions League")
+    static let all = [premier, champions]
 }
 
 struct Match: Identifiable, Hashable {
@@ -99,6 +95,21 @@ struct MatchDetails {
         let away: String
         var id: String { name }
     }
+}
+
+struct Scorer: Identifiable {
+    let id: String
+    let name: String
+    let teamID: String?
+    let team: String
+    let count: Int
+}
+
+struct Article: Identifiable {
+    let headline: String
+    let published: Date?
+    let url: URL
+    var id: URL { url }
 }
 
 struct TableGroup: Identifiable {

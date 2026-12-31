@@ -11,13 +11,17 @@ struct FootballApp: App {
 }
 
 struct RootView: View {
-    @AppStorage("tab") private var tab = "matches"
+    @AppStorage("selectedTab") private var tab = "matches"
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("Matches", systemImage: "calendar", value: "matches") { MatchesView() }
-            Tab("Live", systemImage: "dot.radiowaves.left.and.right", value: "live") { LiveView() }
-            Tab("Tables", systemImage: "list.number", value: "tables") { TablesView() }
+            Tab("Premier League", systemImage: "soccerball", value: "premier") {
+                LeagueView(league: .premier)
+            }
+            Tab("Champions League", systemImage: "trophy", value: "champions") {
+                LeagueView(league: .champions)
+            }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
     }

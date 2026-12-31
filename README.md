@@ -1,6 +1,7 @@
 # personal-football
 
-A small native iOS app for football fixtures, live scores, match stats and league tables.
+A small native iOS app for the Premier League and Champions League: fixtures, live scores, line-ups,
+tables, top scorers and news.
 SwiftUI, Liquid Glass, no dependencies. Needs iOS 26 or later.
 
 ## Install and update
@@ -18,7 +19,7 @@ in Xcode 26 and run it on your phone.
 
 ## Change things
 
-- Competitions: `League.all` in `App/Models.swift`
+- Competitions: `League` in `App/Models.swift`, and the tabs in `App/FootballApp.swift`
 - Data: `App/API.swift`, which reads ESPN's public JSON endpoints. They are undocumented and could
   change. Broadcaster listings are for the US.
 - Crests: `App/Crest.swift`, from ESPN's image library. They remain the clubs' trademarks.
