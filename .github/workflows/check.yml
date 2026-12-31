@@ -1,0 +1,59 @@
+name: Check
+on:
+  push:
+    branches: [claude/brave-carson-qojbsg]
+jobs:
+  swipe:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          brew install -q xcodegen
+          mkdir -p T/UI shots
+          cat > T/project.yml <<'S'
+          name: T
+          options: {deploymentTarget: {iOS: "26.0"}}
+          settings: {GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0"}
+          targets:
+            Football: {type: application, platform: iOS, sources: [../App], settings: {PRODUCT_BUNDLE_IDENTIFIER: app.personal.football, INFOPLIST_KEY_UILaunchScreen_Generation: YES}}
+            UI: {type: bundle.ui-testing, platform: iOS, sources: [UI], dependencies: [{target: Football}], settings: {PRODUCT_BUNDLE_IDENTIFIER: app.personal.ui}}
+          schemes:
+            UI: {build: {targets: {Football: all, UI: [test]}}, test: {targets: [UI]}}
+          S
+          cat > T/UI/T.swift <<'S'
+          import XCTest
+          final class T: XCTestCase {
+              let app = XCUIApplication()
+              func snap(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
+              func open(_ tab: String) { app.terminate(); app.launchArguments = ["-selectedTab", tab]; app.launch(); sleep(6) }
+              func flip(_ n: String) { let w = app.switches[n].firstMatch; let i = w.switches.firstMatch; (i.exists ? i : w).tap(); sleep(1) }
+              func testSettings() {
+                  open("settings"); let bar = app.tabBars.buttons
+                  XCTAssertEqual(bar.count, 4); snap("1-settings")
+                  app.buttons["Dark"].tap(); sleep(2); snap("2-dark")
+                  app.buttons["Light"].tap(); sleep(1); app.buttons["System"].tap(); sleep(2); snap("3-system")
+                  flip("Always show full tables"); flip("News"); flip("Premier League")
+                  XCTAssertEqual(bar.count, 3); XCTAssertFalse(app.switches["Champions League"].firstMatch.isEnabled); snap("4-changed")
+                  bar.element(boundBy: 0).tap(); sleep(3); snap("5-matches-no-pl")
+                  bar.element(boundBy: 1).tap(); sleep(4); snap("6-full-table")
+                  XCTAssertFalse(app.buttons["Show full table"].exists)
+                  for _ in 0..<9 { app.swipeUp() }
+                  sleep(1); snap("7-no-news"); XCTAssertFalse(app.staticTexts["News"].exists)
+                  open("settings"); flip("Premier League"); XCTAssertEqual(bar.count, 4); flip("Start with Now on")
+                  open("matches"); snap("8-now-default"); XCTAssertTrue(app.buttons["Live matches only"].isSelected)
+              }
+          }
+          S
+          sed -i '' 's/\\\\(/\\(/g' T/UI/T.swift
+          cd T && xcodegen -q
+          UDID=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b > /dev/null
+          xcodebuild test -quiet -project T.xcodeproj -scheme UI -destination "id=$UDID" -derivedDataPath dd -resultBundlePath r.xcresult 2>&1 | grep -E "error:|passed|failed" || true
+          xcrun xcresulttool get test-results summary --path r.xcresult | grep -E '"(result|passedTests|failedTests|failureText)"'
+          xcrun xcresulttool export attachments --path r.xcresult --output-path ../shots
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: swipe
+          path: shots
