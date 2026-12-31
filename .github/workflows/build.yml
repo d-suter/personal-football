@@ -38,3 +38,25 @@ jobs:
           name: Football-ipa
           path: Football.ipa
           if-no-files-found: error
+
+  screenshots:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          UDID=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $UDID
+          sed -i '' 's/^            .listStyle(.plain)$/            .listStyle(.plain).defaultScrollAnchor(UserDefaults.standard.bool(forKey: "end") ? .bottom : .top)/' App/TablesView.swift
+          xcodebuild build -quiet -project Football.xcodeproj -scheme Football -configuration Debug -destination "id=$UDID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO
+          xcrun simctl bootstatus $UDID -b
+          xcrun simctl install $UDID sim/Build/Products/Debug-iphonesimulator/Football.app
+          mkdir shots
+          s() { n=$1; w=$2; shift 2; xcrun simctl launch --terminate-running-process $UDID app.personal.football -tab tables "$@"; sleep $w; xcrun simctl io $UDID screenshot shots/$n.png; }
+          s warm 15
+          s 1 6 -tableLeague eng.1; s 2 6 -tableLeague eng.1 -end YES; s 3 6 -tableLeague ned.1 -end YES; s 4 6 -tableLeague usa.1 -end YES
+          xcrun simctl ui $UDID appearance dark; s 5 6 -tableLeague uefa.champions -end YES
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shots
+          path: shots

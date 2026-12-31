@@ -102,4 +102,35 @@ struct TableRow: Identifiable {
     let played: String
     let difference: String
     let points: String
+    let zone: Zone?
+}
+
+/// What a table position leads to, such as "Champions League" or "Relegation".
+struct Zone: Hashable {
+    let name: String
+    let kind: Kind
+
+    enum Kind {
+        case champions, championsQualifying, europa, europaQualifying, conference
+        case advance, playoff, dropPlayoff, drop, other
+    }
+
+    /// ESPN describes each zone in words. Its own colours are too alike to tell apart.
+    init(description: String) {
+        name = description
+            .replacing("Qualifies for ", with: "")
+            .replacing("Relegated", with: "Relegation")
+        let text = description.lowercased()
+        let isPartial = text.contains("qualifying") || text.contains("playoff")
+
+        kind = if text.contains("relegat") { isPartial ? .dropPlayoff : .drop }
+        else if text.contains("eliminated") { .drop }
+        else if text.contains("champions league") { isPartial ? .championsQualifying : .champions }
+        else if text.contains("europa league") { isPartial ? .europaQualifying : .europa }
+        else if text.contains("conference league") { .conference }
+        else if text.contains("wild card") || text.contains("unseeded") { .europaQualifying }
+        else if text.contains("round of 16") || text.contains("round one") || text == "promotion" { .advance }
+        else if isPartial { .playoff }
+        else { .other }
+    }
 }

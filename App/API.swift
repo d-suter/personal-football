@@ -156,7 +156,8 @@ enum API {
                     id: entry.team.id, rank: stat("rank"), teamID: entry.team.id,
                     team: entry.team.shortDisplayName ?? entry.team.displayName,
                     played: stat("gamesPlayed"), difference: stat("pointDifferential"),
-                    points: stat("points"))
+                    points: stat("points"),
+                    zone: entry.note?.description.map(Zone.init(description:)))
             }
             return TableGroup(
                 name: group.name,
@@ -277,7 +278,9 @@ private struct Standings: Decodable {
     struct Entry: Decodable {
         let team: Team
         let stats: [Stat]
+        let note: Note?
     }
+    struct Note: Decodable { let description: String? }
     struct Stat: Decodable {
         let name: String?
         let displayValue: String?
