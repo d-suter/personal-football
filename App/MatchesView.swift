@@ -193,31 +193,37 @@ struct DayStrip: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView(.horizontal) {
-                HStack(spacing: 4) {
-                    ForEach(days, id: \.self) { date in
-                        Button {
-                            withAnimation(.snappy) { centered = date }
-                            day = date
-                        } label: {
-                            cell(date)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 4) {
+                        ForEach(days, id: \.self) { date in
+                            Button {
+                                withAnimation(.snappy) { centered = date }
+                                day = date
+                            } label: {
+                                cell(date)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $centered)
+                // Lets the first and last day reach the middle too.
+                .contentMargins(
+                    .horizontal, max(0, (geometry.size.width - Self.cellWidth) / 2), for: .scrollContent)
+                .onScrollPhaseChange { _, phase in
+                    isScrolling = phase != .idle
+                    commit()
+                }
+                .onChange(of: centered) { commit() }
+                // The initial scroll position isn't applied until the width is known.
+                .onChange(of: geometry.size.width, initial: true) {
+                    proxy.scrollTo(day, anchor: .center)
+                }
             }
-            .scrollIndicators(.hidden)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $centered)
-            // Lets the first and last day reach the middle too.
-            .contentMargins(
-                .horizontal, max(0, (geometry.size.width - Self.cellWidth) / 2), for: .scrollContent)
-            .onScrollPhaseChange { _, phase in
-                isScrolling = phase != .idle
-                commit()
-            }
-            .onChange(of: centered) { commit() }
         }
         .frame(height: 52)
         .background {

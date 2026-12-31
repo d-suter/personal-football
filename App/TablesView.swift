@@ -18,13 +18,7 @@ struct TablesView: View {
             List {
                 ForEach(groups ?? []) { group in
                     Section {
-                        ForEach(group.rows) { row in
-                            TableLine(
-                                rank: row.rank, teamID: row.teamID, team: row.team,
-                                played: row.played, difference: row.difference, points: row.points,
-                                zone: row.zone)
-                        }
-                    } header: {
+                        // A plain row, so it scrolls away instead of overlapping the teams.
                         VStack(alignment: .leading, spacing: 8) {
                             if (groups?.count ?? 0) > 1 { Text(group.name) }
                             TableLine(
@@ -32,6 +26,14 @@ struct TablesView: View {
                         }
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
+                        .listRowSeparator(.hidden)
+
+                        ForEach(group.rows) { row in
+                            TableLine(
+                                rank: row.rank, teamID: row.teamID, team: row.team,
+                                played: row.played, difference: row.difference, points: row.points,
+                                zone: row.zone)
+                        }
                     }
                     .listSectionSeparator(.hidden)
                 }

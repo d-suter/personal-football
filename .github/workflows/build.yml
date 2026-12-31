@@ -39,38 +39,6 @@ jobs:
           path: Football.ipa
           if-no-files-found: error
 
-  screenshots:
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - run: |
-          UDID=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot $UDID
-          sed -i '' 's/^\( *\).listStyle(.plain)$/\1.listStyle(.plain).defaultScrollAnchor(UnitPoint(x: 0.5, y: UserDefaults.standard.double(forKey: "y")))/' App/TablesView.swift App/MatchView.swift
-          sed -i '' 's/^            RootView()$/            Group { if UserDefaults.standard.bool(forKey: "probe") { Probe() } else { RootView() } }/' App/FootballApp.swift
-          cat >> App/FootballApp.swift <<'S'
-          struct Probe: View {
-              @State private var m: Match?
-              var body: some View {
-                  NavigationStack { if let m { MatchView(match: m) } else { ProgressView() } }
-                      .task { m = try? await API.matches(on: Date(timeIntervalSince1970: 1798655400)).first?.matches.first { $0.home.name == "Fulham" } }
-              }
-          }
-          S
-          xcodebuild build -quiet -project Football.xcodeproj -scheme Football -configuration Debug -destination "id=$UDID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO
-          xcrun simctl bootstatus $UDID -b
-          xcrun simctl install $UDID sim/Build/Products/Debug-iphonesimulator/Football.app
-          mkdir shots
-          s() { n=$1; w=$2; shift 2; xcrun simctl launch --terminate-running-process $UDID app.personal.football -tab tables "$@"; sleep $w; xcrun simctl io $UDID screenshot shots/$n.png; }
-          s warm 15
-          s 1 6 -tableLeague eng.1; s 2 6 -tableLeague eng.1 -y 1; s 3 6 -tableLeague ger.1 -y 1; s 4 8 -probe YES -y 0.62; s 5 8 -probe YES -y 1
-          xcrun simctl ui $UDID appearance dark; s 6 6 -tableLeague uefa.champions; s 7 8 -probe YES -y 0.75
-      - uses: actions/upload-artifact@v6
-        with:
-          name: shots
-          path: shots
-
   swipe:
     runs-on: macos-26
     timeout-minutes: 15
@@ -119,12 +87,17 @@ jobs:
                   let c = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
                   let sel = app.scrollViews.buttons.matching(NSPredicate(format: "selected == true")).firstMatch.frame
                   c.withOffset(CGVector(dx: sel.midX + 112, dy: sel.midY)).tap(); check("4-tap", day: 1)
-                  for (i, tab) in ["matches", "live", "tables"].enumerated() {
-                      app.terminate(); app.launchArguments = ["-tab", tab, "-tableLeague", "eng.1"]; app.launch(); sleep(5)
-                      snap("\(5 + i)a-\(tab)")
-                      app.swipeUp(velocity: .slow); sleep(2); snap("\(5 + i)b-\(tab)")
-                      app.swipeDown(); app.swipeDown(); sleep(3); snap("\(5 + i)c-\(tab)")
-                  }
+                  app.tabBars.buttons["Live"].tap(); app.tabBars.buttons["Matches"].tap(); check("5-return", day: 1)
+                  c.withOffset(CGVector(dx: sel.midX - 112, dy: sel.midY)).tap(); check("6-yesterday", day: -1)
+                  app.swipeUp(velocity: .slow); sleep(1); snap("7-scrolled")
+                  app.swipeDown(); app.swipeDown(); sleep(2)
+                  app.staticTexts["Fulham"].firstMatch.tap(); sleep(4)
+                  app.swipeUp(velocity: .slow); sleep(1); snap("8a-detail")
+                  app.swipeUp(velocity: .slow); sleep(1); snap("8b-detail")
+                  app.swipeUp(); sleep(1); snap("8c-detail")
+                  app.terminate(); app.launchArguments = ["-tab", "tables", "-tableLeague", "ger.1"]; app.launch(); sleep(4)
+                  app.swipeUp(velocity: .slow); sleep(1); snap("9a-table")
+                  app.swipeUp(); app.swipeUp(); sleep(1); snap("9b-table")
               }
           }
           S
